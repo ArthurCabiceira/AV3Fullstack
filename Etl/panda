@@ -2,7 +2,7 @@ import pandas as pd
 from supabase import create_client
 
 # 1. Conectar ao Supabase (pegue a URL e a Service Key nas configurações do projeto)
-url = "SUA_URL_DO_SUPABASE"
+url = "https://xpjdclnljimqfwzpxjjl.supabase.co"
 key = "SUA_CHAVE_PRIVADA_DO_ETL" # Nunca coloque essa chave no React!
 supabase = create_client(url, key)
 
