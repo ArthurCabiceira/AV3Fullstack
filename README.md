@@ -15,6 +15,8 @@ A planilha `dados_brutos/Pernambues_TancredoNeves_Censo2022.xlsx` é a entrada p
 
 Valores de renda e iluminação pública não são importados: a própria planilha os identifica como provenientes de fontes secundárias ou estimativas. Os indicadores do IPEA e da EPE permanecem catalogados, mas sem valores carregados. Dados de energia publicados para a Bahia são contexto estadual e não devem ser apresentados como medição dos bairros.
 
+Os indicadores pendentes de renda/trabalho, infraestrutura urbana e energia foram conferidos contra os [agregados do Censo 2022 por bairro](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/Agregados_por_Bairro_csv/) e o [dicionário oficial de variáveis](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/dicionario_de_dados_agregados_por_setores_censitarios_20261113.xlsx). Esses arquivos não oferecem, para esses indicadores, observações diretas dos dois bairros. O [IDESH municipal](https://geo.salvador.ba.gov.br/arcgis/rest/services/Hosted/idesh_zeis_priorizacao_a/FeatureServer) usa dados do Censo 2010 em escala de setor censitário/ZEIS, e a fonte de energia catalogada é estadual; por isso, nenhum desses valores foi inserido como se fosse uma medição dos bairros. Esses indicadores permanecem pendentes até surgir uma fonte compatível.
+
 ## Supabase
 
 1. Crie um projeto Supabase e abra o SQL Editor.
