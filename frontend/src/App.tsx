@@ -34,7 +34,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
+import L from "leaflet";
+import { GeoJSON, MapContainer, Popup, TileLayer } from "react-leaflet";
+import type { Feature, FeatureCollection } from "geojson";
+import neighborhoodShapes from "./data/bairros.geo.json";
 import { demoData } from "./data/demo";
 import { loadDashboardData } from "./lib/dashboard";
 import { hasSupabaseConfig } from "./lib/supabase";
@@ -104,12 +107,25 @@ const sourceOptions = [
 ];
 
 const chartColors = ["#147d69", "#e7a653"];
+const defaultTerritoryCodes = ["2927408018", "2927408117"];
 const emptyData: DashboardData = {
   observations: [],
   territories: [],
   years: [],
   isDemo: false,
 };
+
+const salvadorBounds = L.latLngBounds([-12.99, -38.48], [-12.93, -38.43]);
+
+/** Enquadra os bairros selecionados; sem polígonos, mostra a região dos dois bairros. */
+function mapBounds(territories: DashboardData["territories"]): L.LatLngBounds {
+  const codes = territories.map((territory) => territory.code);
+  const shapes = (neighborhoodShapes as FeatureCollection).features.filter((feature) =>
+    codes.includes(feature.properties?.CD_BAIRRO),
+  );
+  if (!shapes.length) return salvadorBounds;
+  return L.geoJSON({ type: "FeatureCollection", features: shapes } as FeatureCollection).getBounds();
+}
 
 function formatNumber(value: number, maximumFractionDigits = 0): string {
   return new Intl.NumberFormat("pt-BR", { maximumFractionDigits }).format(value);
@@ -161,7 +177,9 @@ function App() {
       setData(loaded);
       setSelectedTerritories((current) => {
         const valid = current.filter((id) => loaded.territories.some((item) => item.id === id));
-        return valid.length ? valid : loaded.territories.slice(0, 2).map((item) => item.id);
+        if (valid.length) return valid;
+        const targets = loaded.territories.filter((item) => defaultTerritoryCodes.includes(item.code));
+        return (targets.length ? targets : loaded.territories.slice(0, 2)).map((item) => item.id);
       });
       if (loaded.years.length > 0) setSelectedYear(loaded.years[0]);
     } catch (error) {
@@ -501,25 +519,43 @@ function Overview({
             <span className="map-tag"><MapPin size={13} /> {territories.length} {territories.length === 1 ? "bairro" : "bairros"}</span>
           </div>
           <div className="map-frame">
-            <MapContainer center={[-12.958, -38.456]} zoom={13} scrollWheelZoom={false} zoomControl={false}>
+            <MapContainer
+              key={territories.map((territory) => territory.code).join("-")}
+              bounds={mapBounds(territories)}
+              boundsOptions={{ padding: [24, 24] }}
+              scrollWheelZoom={false}
+              zoomControl={false}
+            >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
               />
-              {territories.filter((territory) => territory.latitude !== null && territory.longitude !== null).map((territory, index) => (
-                <CircleMarker
-                  key={territory.id}
-                  center={[territory.latitude!, territory.longitude!]}
-                  radius={8}
-                  pathOptions={{ color: "#fff", weight: 3, fillColor: chartColors[index % chartColors.length], fillOpacity: 1 }}
-                >
-                  <Popup><strong>{territory.name}</strong><br />Localização aproximada do bairro</Popup>
-                </CircleMarker>
-              ))}
+              {territories.map((territory, index) => {
+                const shape = (neighborhoodShapes as FeatureCollection).features.find(
+                  (feature) => feature.properties?.CD_BAIRRO === territory.code,
+                );
+                if (!shape) return null;
+                const color = chartColors[index % chartColors.length];
+                const population = firstObservation(observations, "population_resident", territory.id);
+                return (
+                  <GeoJSON
+                    key={territory.id}
+                    data={shape as Feature}
+                    style={{ color, weight: 3, fillColor: color, fillOpacity: 0.35 }}
+                  >
+                    <Popup>
+                      <strong>{territory.name}</strong>
+                      <br />Área oficial: {formatArea(territory.areaKm2)}
+                      {population && <><br />População: {formatNumber(population.value)} ({population.year})</>}
+                      <br />Limite: malha de bairros do IBGE, Censo 2022
+                    </Popup>
+                  </GeoJSON>
+                );
+              })}
             </MapContainer>
             <div className="map-legend">{territories.map((territory, index) => <span key={territory.id}><i className={`map-legend-dot ${index % 2 ? "dot-amber" : "dot-green"}`} /> {territory.name}</span>)}</div>
           </div>
-          <div className="map-footnote"><MapPin size={13} /> Pontos aproximados; não representam limites oficiais dos bairros.</div>
+          <div className="map-footnote"><MapPin size={13} /> Limites oficiais dos bairros, malha do IBGE (Censo 2022).</div>
         </article>
       </section>
 
