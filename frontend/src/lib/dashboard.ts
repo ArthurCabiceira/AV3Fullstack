@@ -5,6 +5,7 @@ interface ObservationRow {
   territory_id: string;
   territory_name: string;
   territory_code: string;
+  territory_type: string;
   area_km2: number | null;
   latitude: number | null;
   longitude: number | null;
@@ -28,7 +29,7 @@ export async function loadDashboardData(): Promise<DashboardData> {
   const { data, error } = await supabase
     .from("dashboard_observations")
     .select(
-      "territory_id, territory_name, territory_code, area_km2, latitude, longitude, indicator_key, indicator_name, dimension, unit, source_name, source_slug, source_url, year, value, notes",
+      "territory_id, territory_name, territory_code, territory_type, area_km2, latitude, longitude, indicator_key, indicator_name, dimension, unit, source_name, source_slug, source_url, year, value, notes",
     )
     .order("year", { ascending: false })
     .order("territory_name", { ascending: true });
@@ -58,7 +59,8 @@ export async function loadDashboardData(): Promise<DashboardData> {
   }));
 
   const territoriesById = new Map<string, Territory>();
-  for (const row of rows) {
+  // Estado e município são só contexto (EPE, IVS): a comparação e o mapa usam bairros.
+  for (const row of rows.filter((item) => item.territory_type === "neighborhood")) {
     territoriesById.set(row.territory_id, {
       id: row.territory_id,
       code: row.territory_code,

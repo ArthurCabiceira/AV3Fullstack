@@ -13,6 +13,7 @@ export interface Territory {
   areaKm2: number | null;
   latitude: number | null;
   longitude: number | null;
+  type?: string;
 }
 
 export interface Observation {
