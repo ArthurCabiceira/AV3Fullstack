@@ -19,6 +19,9 @@ interface ObservationRow {
   year: number;
   value: number;
   notes: string | null;
+  classification: string | null;
+  catalog_code: string | null;
+  geographic_scale: string | null;
 }
 
 export async function loadDashboardData(): Promise<DashboardData> {
@@ -29,7 +32,7 @@ export async function loadDashboardData(): Promise<DashboardData> {
   const { data, error } = await supabase
     .from("dashboard_observations")
     .select(
-      "territory_id, territory_name, territory_code, territory_type, area_km2, latitude, longitude, indicator_key, indicator_name, dimension, unit, source_name, source_slug, source_url, year, value, notes",
+      "territory_id, territory_name, territory_code, territory_type, area_km2, latitude, longitude, indicator_key, indicator_name, dimension, unit, source_name, source_slug, source_url, year, value, notes, classification, catalog_code, geographic_scale",
     )
     .order("year", { ascending: false })
     .order("territory_name", { ascending: true });
@@ -56,6 +59,9 @@ export async function loadDashboardData(): Promise<DashboardData> {
     year: row.year,
     value: Number(row.value),
     notes: row.notes,
+    classification: row.classification,
+    catalogCode: row.catalog_code,
+    geographicScale: row.geographic_scale,
   }));
 
   const territoriesById = new Map<string, Territory>();
