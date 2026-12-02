@@ -48,12 +48,13 @@ import { formatNumber, formatObservationValue } from "./lib/format";
 import { hasSupabaseConfig } from "./lib/supabase";
 import type { Catalog, DashboardData, Dimension, Observation } from "./types";
 import { Comparison, DimensionCharts, IndicatorTable, buildRows } from "./views/Comparison";
+import { Analysis } from "./views/Analysis";
 import { Methodology } from "./views/Methodology";
 import { ThematicMap } from "./views/ThematicMap";
 
-type ScreenId = Dimension | "overview" | "comparativo" | "mapa" | "metodologia";
+type ScreenId = Dimension | "overview" | "comparativo" | "mapa" | "analise" | "metodologia";
 
-const screens: Record<"comparativo" | "mapa" | "metodologia", { heading: string; description: string }> = {
+const screens: Record<"comparativo" | "mapa" | "analise" | "metodologia", { heading: string; description: string }> = {
   comparativo: {
     heading: "Comparativo territorial",
     description: "Beiru / Tancredo Neves e Pernambués lado a lado, com diferenças absolutas e percentuais.",
@@ -61,6 +62,10 @@ const screens: Record<"comparativo" | "mapa" | "metodologia", { heading: string;
   mapa: {
     heading: "Mapa de vulnerabilidade",
     description: "Limites oficiais dos bairros pintados por indicador, com legenda e limitações.",
+  },
+  analise: {
+    heading: "Análise territorial",
+    description: "Respostas às 8 perguntas do desafio, com os números do banco, as fontes e os limites de cada leitura.",
   },
   metodologia: {
     heading: "Metodologia e fontes",
@@ -259,7 +264,7 @@ function App() {
   );
   const neighborhoodIds = useMemo(() => new Set(data.territories.map((item) => item.id)), [data.territories]);
   const inDimension = (observation: Observation) => !(selectedDimension in dimensionContent) || observation.dimension === selectedDimension;
-  const onlyNeighborhoods = !(selectedDimension in dimensionContent) && selectedDimension !== "metodologia";
+  const onlyNeighborhoods = !(selectedDimension in dimensionContent) && selectedDimension !== "metodologia" && selectedDimension !== "analise";
   const scopeObservations = data.observations.filter(
     (observation) => inDimension(observation) && (!onlyNeighborhoods || neighborhoodIds.has(observation.territoryId)),
   );
@@ -333,6 +338,9 @@ function App() {
           <button className={`nav-item ${selectedDimension === "mapa" ? "active" : ""}`} onClick={() => navigateTo("mapa")}>
             <MapPin size={18} /><span>Mapa de vulnerabilidade</span>
           </button>
+          <button className={`nav-item ${selectedDimension === "analise" ? "active" : ""}`} onClick={() => navigateTo("analise")}>
+            <FileText size={18} /><span>Análise territorial</span>
+          </button>
           <button className={`nav-item ${selectedDimension === "metodologia" ? "active" : ""}`} onClick={() => navigateTo("metodologia")}>
             <BookOpen size={18} /><span>Metodologia e fontes</span>
           </button>
@@ -396,7 +404,7 @@ function App() {
             <div className="heading-meta"><span className="live-badge"><span /> DADOS OFICIAIS</span><span className="heading-location"><MapPin size={14} /> Salvador, BA</span></div>
           </section>
 
-          {selectedDimension !== "metodologia" && (
+          {selectedDimension !== "metodologia" && selectedDimension !== "analise" && (
           <section className="filter-bar" aria-label="Filtros do painel">
             <div className="filter-title"><Search size={16} /><span>Filtros</span></div>
             <div className="filter-divider" />
@@ -459,6 +467,8 @@ function App() {
             <Comparison observations={selectedObservations} territories={filteredTerritories} year={selectedYear} />
           ) : selectedDimension === "mapa" ? (
             <ThematicMap observations={selectedObservations} territories={filteredTerritories} year={selectedYear} />
+          ) : selectedDimension === "analise" ? (
+            <Analysis observations={data.observations} territories={data.territories} onNavigate={navigateTo} />
           ) : selectedDimension === "metodologia" ? (
             <Methodology catalog={catalog} observations={data.observations} />
           ) : (
@@ -471,7 +481,7 @@ function App() {
             />
           )}
 
-          {selectedDimension !== "metodologia" && (
+          {selectedDimension !== "metodologia" && selectedDimension !== "analise" && (
           <section className="sources-section" id="sources">
             <div className="section-heading">
               <div><span className="section-kicker">TRANSPARÊNCIA</span><h2>Fontes & metodologia</h2></div>

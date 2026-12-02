@@ -13,7 +13,8 @@ export function formatObservationValue(value: number, unit: string): string {
           ? 2
           : 0;
   const formatted = formatNumber(value, fractionDigits);
-  return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`;
+  if (unit === "%") return `${formatted}%`;
+  return unit === "R$" ? `R$ ${formatted}` : `${formatted} ${unit}`;
 }
 
 export const classificationLabels: Record<string, string> = {

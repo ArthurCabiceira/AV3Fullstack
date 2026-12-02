@@ -1,41 +1,93 @@
 # ObservaSalvador
 
-Dashboard comparativo de vulnerabilidade socioenergética para Beiru / Tancredo Neves e Pernambués, em Salvador/BA. O projeto segue o roteiro da situação de aprendizagem: React + Vite, Supabase/PostgreSQL, visualizações, mapa, fontes oficiais e análise que respeita a escala geográfica dos dados.
+Observatório de Vulnerabilidade Socioenergética de Salvador/BA. Compara dois bairros, **Beiru / Tancredo Neves** (IBGE 2927408018) e **Pernambués** (IBGE 2927408117), com dados oficiais do IBGE, IPEA e EPE, respeitando a escala geográfica de cada fonte.
 
-## O que já funciona
+Aplicação publicada: <https://av-3-fullstack.vercel.app>
 
-- Painel responsivo com filtros por território, ano, fonte e dimensão.
-- Comparação de população, domicílios ocupados e indicadores habitacionais do Censo 2022, com base na planilha consolidada fornecida.
-- Mapa de contexto com pontos aproximados dos bairros e atribuição do OpenStreetMap. Os pontos não representam limites oficiais.
-- Catálogo de dimensões e fontes. Indicadores sem observações importadas são explicitamente mostrados como pendentes, sem estimar ou inventar valores.
-- Banco Supabase com territórios, fontes, indicadores, observações e análises; leitura pública somente e importação privilegiada no ETL.
-- Importador reexecutável para carregar os indicadores documentados na planilha para os dois bairros.
+Fluxo: IBGE / IPEA / EPE → ETL (Python) → Supabase (PostgreSQL) → Dashboard React → Vercel.
 
-A planilha `dados_brutos/Pernambues_TancredoNeves_Censo2022.xlsx` é a entrada padrão do ETL. São importados população residente, domicílios ocupados, moradores nesses domicílios, média de moradores por domicílio e os percentuais de abastecimento de água, água encanada e destinação/coleta de resíduos identificados pelas variáveis IBGE `V00508`, `V00540`, `V00612`, `V00613` e `V00616`. O ETL valida os nomes dos bairros e os códigos das variáveis antes de gravar, e mantém no campo de notas de cada observação o denominador utilizado nos percentuais.
+## O que o sistema entrega
 
-Valores de renda e iluminação pública não são importados: a própria planilha os identifica como provenientes de fontes secundárias ou estimativas. Os indicadores do IPEA e da EPE permanecem catalogados, mas sem valores carregados. Dados de energia publicados para a Bahia são contexto estadual e não devem ser apresentados como medição dos bairros.
+| Tela | Conteúdo |
+| --- | --- |
+| Visão geral | Indicadores em destaque, seleção de bairro, ano e fonte, e fontes de dados |
+| Comparativo territorial | Gráficos de barras por tema, tabela com diferença absoluta e percentual, e as maiores diferenças entre os bairros |
+| Mapa de vulnerabilidade | Limites oficiais dos bairros (IBGE, Censo 2022), camadas temáticas por dimensão e legenda |
+| Análise territorial | Respostas às 8 perguntas do desafio analítico, com números lidos do banco, evidências, fontes e limite de cada leitura |
+| Dimensões (Demografia, Renda, Social, Habitação, Infraestrutura, Energia) | Gráficos e tabela pesquisável de indicadores, com fonte, ano, fórmula e classificação |
+| Metodologia e fontes | Dicionário de indicadores lido do banco, fontes e arquivos usados, e limitações |
 
-Os indicadores pendentes de renda/trabalho, infraestrutura urbana e energia foram conferidos contra os [agregados do Censo 2022 por bairro](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/Agregados_por_Bairro_csv/) e o [dicionário oficial de variáveis](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/dicionario_de_dados_agregados_por_setores_censitarios_20261113.xlsx). Esses arquivos não oferecem, para esses indicadores, observações diretas dos dois bairros. O [IDESH municipal](https://geo.salvador.ba.gov.br/arcgis/rest/services/Hosted/idesh_zeis_priorizacao_a/FeatureServer) usa dados do Censo 2010 em escala de setor censitário/ZEIS, e a fonte de energia catalogada é estadual; por isso, nenhum desses valores foi inserido como se fosse uma medição dos bairros. Esses indicadores permanecem pendentes até surgir uma fonte compatível.
+Cada valor mostra fonte, ano, escala geográfica e classificação: **observado** (publicado pela fonte), **derivado** (cálculo documentado sobre variáveis oficiais) ou **proxy**.
 
-## Supabase
+## Fontes e escala
+
+| Fonte | Escala | Uso |
+| --- | --- | --- |
+| IBGE, Censo 2022 (agregados por bairro e malha de bairros) | Bairro | Eixo principal da comparação |
+| IPEA, Atlas da Vulnerabilidade Social (IVS, 2000 e 2010) | Município (Salvador) | Contexto social |
+| EPE, Anuário Estatístico de Energia Elétrica (classe residencial, Bahia, 2011 a 2025) | Estado (Bahia) | Contexto energético |
+
+Valores do estado ou do município nunca são atribuídos a um bairro: o banco recusa a gravação quando a escala do indicador difere da do território. Eles aparecem em painéis próprios de contexto.
+
+Não há dado oficial de acesso à eletricidade nem de trabalho e ocupação por bairro nas fontes usadas. Esses indicadores ficam indisponíveis, sem estimativa.
+
+O catálogo tem 36 indicadores, dos quais 34 têm dados. Fórmulas, escalas e limitações estão em [`docs/catalogo_indicadores.md`](./docs/catalogo_indicadores.md), e o resultado da última carga está em [`docs/relatorio_qualidade_etl.md`](./docs/relatorio_qualidade_etl.md).
+
+## Estrutura do repositório
+
+```
+Etl/            ETL em Python (biblioteca padrão) e testes
+database/       migrations SQL do Supabase
+dados_brutos/   arquivos oficiais baixados (IBGE, IPEA, EPE)
+docs/           catálogo de indicadores e relatório de qualidade
+frontend/       React + Vite + Recharts + Leaflet
+```
+
+## Banco de dados (Supabase)
 
 1. Crie um projeto Supabase e abra o SQL Editor.
-2. Execute [`database/migrations/20261127_initial_schema.sql`](./database/migrations/20261127_initial_schema.sql).
-3. Configure `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` no ambiente local do ETL. A chave `service_role` é privada e nunca deve ser copiada para o frontend, para o repositório ou para variáveis `VITE_*`.
-4. Instale a dependência de leitura da planilha e execute:
+2. Execute, nesta ordem, os arquivos de [`database/migrations/`](./database/migrations/):
+   - `20261127_initial_schema.sql`: tabelas `territories`, `sources`, `indicators`, `observations` e `analyses`, políticas de acesso (leitura pública, escrita só com a chave privada) e a view `dashboard_observations`;
+   - `20261202_catalog_alignment.sql`: catálogo de indicadores, escala geográfica e o gatilho que impede indicador de estado ou município em bairro;
+   - `20261203_demography_literacy_indicators.sql`: indicadores de demografia e alfabetização.
 
-   ```powershell
-   python -m pip install -r .\Etl\requirements.txt
-   python .\Etl\import_census.py
-   ```
+## ETL
 
-   Opcionalmente, um CSV oficial pode complementar a importação com população e área territorial:
+O ETL lê os arquivos de `dados_brutos/`, valida códigos, trata ausências, calcula os derivados e grava por upsert em `territory_id, indicator_id, source_id, year`. Pode ser repetido sem duplicar registros.
 
-   ```powershell
-   python .\Etl\import_census.py --csv "C:\caminho\Agregados_por_bairros_basico_BR.csv"
-   ```
+Configure as variáveis de ambiente (a chave `service_role` é privada: nunca a coloque no frontend, no repositório nem em variáveis `VITE_*`):
 
-O ETL importa somente os bairros identificados pelos códigos IBGE `2927408018` e `2927408117`. A operação usa upsert e pode ser repetida sem duplicar observações.
+```powershell
+$env:SUPABASE_URL = "https://SEU-PROJETO.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = "chave-service-role"
+```
+
+```powershell
+python .\Etl\import_catalog.py --dry-run --report .\docs\relatorio_qualidade_etl.md
+python .\Etl\import_catalog.py
+```
+
+`--dry-run` só calcula e gera o relatório, sem gravar. Opções: `--only` (grupos `ibge`, `epe`, `ivs`) e `--report`.
+
+`Etl/import_census.py` é o importador anterior, a partir da planilha de apoio `dados_brutos/Pernambues_TancredoNeves_Censo2022.xlsx`, e precisa de `openpyxl`:
+
+```powershell
+python -m pip install -r .\Etl\requirements.txt
+```
+
+Para gerar de novo os polígonos do mapa a partir do shapefile do IBGE:
+
+```powershell
+python .\Etl\shapefile_to_geojson.py
+```
+
+### Testes
+
+```powershell
+python -m unittest discover -s .\Etl -v
+```
+
+Os testes de `import_census.py` exigem `openpyxl`.
 
 ## Frontend
 
@@ -45,31 +97,24 @@ npm install
 Copy-Item .env.example .env.local
 ```
 
-Preencha `.env.local` com `VITE_SUPABASE_URL` e a chave pública `VITE_SUPABASE_ANON_KEY` do projeto. Nunca use a chave `service_role` neste arquivo.
+Preencha `.env.local` com `VITE_SUPABASE_URL` e a chave pública `VITE_SUPABASE_ANON_KEY`.
 
 ```powershell
 npm run dev
 npm run build
 ```
 
-Sem configuração Supabase, o frontend inicia em modo de demonstração com os valores de população dos dois bairros. Quando as variáveis estiverem configuradas, carrega as observações da view `dashboard_observations`, incluindo notas metodológicas; erros de conexão são exibidos, sem esconder a falha com dados de demonstração.
+Sem configuração do Supabase, o app abre em modo de demonstração com a população dos dois bairros. Com as variáveis configuradas, ele lê a view `dashboard_observations` e as tabelas `indicators` e `sources`; falhas de conexão são mostradas, sem esconder o erro com dados de demonstração.
 
-## Publicação
+## Publicação (Vercel)
 
-Configure `frontend` como diretório do projeto na Vercel, com `npm run build` como comando de build e `dist` como diretório de saída. Cadastre somente `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas variáveis do frontend. A migration e o ETL são executados separadamente; não exponha a chave privada no deploy público.
+Projeto Vite com **Root Directory** `frontend`, **Build Command** `npm run build` e **Output Directory** `dist`. Cadastre apenas `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas variáveis de ambiente. A migration e o ETL são executados à parte, e a chave privada nunca vai para o deploy. Cada push na branch de produção refaz o deploy.
 
-## Testes do ETL
+## Limitações
 
-```powershell
-python -m unittest discover -s .\Etl -v
-```
-
-## Próximos dados a integrar
-
-| Dimensão | Fonte prevista | Situação |
-| --- | --- | --- |
-| Demográfica | IBGE · Censo 2022 | População e indicadores domiciliares disponíveis na planilha |
-| Econômica e social | IBGE / IPEA · Atlas IVS | Indicadores catalogados, valores a importar |
-| Habitacional | IBGE · Censo 2022 | Água e destinação/coleta de resíduos disponíveis na planilha |
-| Urbana | IBGE · Censo 2022 | Indicadores catalogados, valores a importar |
-| Energética | IBGE / EPE | Verificar cobertura e escala antes de comparar |
+- Estado e município são contexto: valores da Bahia (EPE) e de Salvador (IPEA) não medem os bairros.
+- O IVS publicado é de 2000 e 2010 e usa UDH, que não coincide com o bairro do IBGE.
+- Baixa renda não comprova pobreza energética de uma família. O rendimento é do responsável pelo domicílio, não renda per capita.
+- Iluminação pública, pavimentação e arborização descrevem o entorno observado no Censo, não a continuidade nem a qualidade do fornecimento de energia.
+- O mapa usa um polígono por bairro: as cores não mostram variação interna, e os setores censitários não foram importados.
+- A população de Beiru difere entre dois arquivos do próprio IBGE (38.329 no básico e 38.323 na demografia); o projeto usa o arquivo básico.
