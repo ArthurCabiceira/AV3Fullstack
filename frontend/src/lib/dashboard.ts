@@ -65,7 +65,6 @@ export async function loadDashboardData(): Promise<DashboardData> {
   }));
 
   const territoriesById = new Map<string, Territory>();
-  // Estado e município são só contexto (EPE, IVS): a comparação e o mapa usam bairros.
   for (const row of rows.filter((item) => item.territory_type === "neighborhood")) {
     territoriesById.set(row.territory_id, {
       id: row.territory_id,

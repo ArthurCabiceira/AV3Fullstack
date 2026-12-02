@@ -1,11 +1,5 @@
--- Fecha os indicadores D7 e S1 e trata o indicador genérico de trabalho.
--- Cada observação guarda um único valor; por isso a composição por sexo e idade (D7)
--- vira três percentuais (D7, D8, D9) e a alfabetização (S1) vira uma taxa de 15 anos ou mais.
--- Rode depois de 20261202_catalog_alignment.sql e antes de Etl/import_catalog.py.
-
 begin;
 
--- D7: de "população por sexo e faixa etária" para a participação feminina.
 update public.indicators
 set indicator_key = 'female_population_share',
     name = 'Mulheres na população',
@@ -31,7 +25,6 @@ values
    true, 'derived', 'neighborhood', 'D9')
 on conflict (indicator_key) do nothing;
 
--- S1: taxa de alfabetização de 15 anos ou mais.
 update public.indicators
 set indicator_key = 'literacy_rate_15_plus',
     name = 'Taxa de alfabetização de 15 anos ou mais',
@@ -42,7 +35,6 @@ set indicator_key = 'literacy_rate_15_plus',
     classification = 'derived'
 where catalog_code = 'S1';
 
--- Trabalho e ocupação: o Censo 2022 por bairro não traz esse tema nos agregados baixados.
 update public.indicators
 set catalog_code = 'E4',
     name = 'Trabalho e ocupação',

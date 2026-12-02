@@ -56,7 +56,6 @@ SOURCE_IBGE = "ibge-censo-2022"
 SOURCE_EPE = "epe-anuario"
 SOURCE_IPEA = "ipea-atlas-ivs"
 
-# Escala de cada indicador; deve coincidir com `indicators.geographic_scale` no banco.
 INDICATOR_SCALE = {
     "territory_area_km2": "neighborhood",
     "population_density": "neighborhood",
@@ -91,7 +90,6 @@ IVS_COLUMNS = {
     "ivs_renda_e_trabalho": "ivs_income_work",
 }
 
-# Arquivos esperados (padrões relativos a --data-dir). Cada padrão deve achar um só arquivo.
 FILE_PATTERNS = {
     "basico": "ibge_bairros/*bairros_basico_BR*.csv",
     "domicilio1": "ibge_bairros/*caracteristicas_domicilio1_BR*.csv",
@@ -122,7 +120,7 @@ class Observation:
 
 @dataclass
 class Check:
-    status: str  # "ok" ou "aviso"
+    status: str
     title: str
     detail: str
 
@@ -138,11 +136,7 @@ class Quality:
         self.checks.append(Check("aviso", title, detail))
 
 
-# --------------------------------------------------------------------------- números
-
-
 def parse_number(raw: Any, field_name: str) -> Decimal | None:
-    """Lê número em notação brasileira ('2035,87') ou ponto decimal ('0.35'); vazio vira None."""
     if raw is None:
         return None
     if isinstance(raw, Decimal):
@@ -164,7 +158,6 @@ def required_number(raw: Any, field_name: str) -> Decimal:
 
 
 def to_float(number: Decimal) -> float:
-    """Arredonda para 6 casas, a precisão de `observations.value` (numeric(20, 6))."""
     return float(number.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP))
 
 
@@ -172,9 +165,6 @@ def percentage(numerator: Decimal, denominator: Decimal, label: str) -> Decimal:
     if denominator <= 0:
         raise ValueError(f"Denominador sem respostas válidas em {label}.")
     return numerator * 100 / denominator
-
-
-# --------------------------------------------------------------------------- arquivos
 
 
 def find_file(data_dir: Path, key: str) -> Path:
@@ -188,7 +178,6 @@ def find_file(data_dir: Path, key: str) -> Path:
 
 
 def read_bairro_csv(path: Path) -> dict[str, dict[str, str]]:
-    """Lê só os dois bairros-alvo, validando código e nome oficiais do IBGE."""
     found: dict[str, dict[str, str]] = {}
     with path.open("r", encoding="latin-1", newline="") as source_file:
         reader = csv.DictReader(source_file, delimiter=";")
@@ -215,8 +204,6 @@ def cell(row: dict[str, str], column: str, path: Path) -> Decimal:
         raise ValueError(f"{path.name}: coluna {column} ausente.")
     return required_number(row[column], f"{path.name}:{column}")
 
-
-# --------------------------------------------------------------------------- xlsx (stdlib)
 
 _M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -293,7 +280,6 @@ def _cell_value(element: ET.Element, shared: list[str]) -> Any:
 
 
 def iter_xlsx_rows(path: Path, sheet_name: str | None) -> Iterator[list[Any]]:
-    """Percorre as linhas de uma aba sem carregar o arquivo inteiro (usa só a biblioteca padrão)."""
     try:
         with ZipFile(path) as archive:
             shared = _shared_strings(archive)
@@ -323,15 +309,11 @@ def _header_index(header: list[Any], required: list[str], path: Path) -> dict[st
 
 
 def _value(row: list[Any], position: int) -> Any:
-    """Valor da célula, ou None quando a linha termina antes (o xlsx omite células vazias no fim)."""
     return row[position] if position < len(row) else None
 
 
 def _text(row: list[Any], position: int) -> str:
     return str(row[position]).strip() if position < len(row) and row[position] is not None else ""
-
-
-# --------------------------------------------------------------------------- IBGE (bairro)
 
 
 def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observation]:
@@ -349,7 +331,6 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
         observations.append(Observation(code, key, SOURCE_IBGE, CENSUS_YEAR, to_float(value), notes))
 
     for code, name in TARGETS.items():
-        # D5 e D6: área e densidade.
         area = cell(basico[code], "AREA_KM2", files["basico"])
         population = cell(basico[code], "v0001", files["basico"])
         if area <= 0:
@@ -362,7 +343,6 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
             f"Derivado: v0001 / AREA_KM2 = {population} / {area} (arquivo básico).",
         )
 
-        # E1, E2, E3: renda do responsável.
         mean = cell(renda[code], "V06004", files["renda"])
         median = cell(renda[code], "V06006", files["renda"])
         add(
@@ -379,7 +359,6 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
             f"Proxy: V06006 / salário mínimo de 2022 (R$ {MINIMUM_WAGE_2022}) = {median} / {MINIMUM_WAGE_2022}.",
         )
 
-        # H7 e H8: esgotamento sanitário, em moradores (V00580 a V00587).
         sewage = {n: cell(domicilio3[code], f"V{n:05d}", files["domicilio3"]) for n in range(580, 588)}
         sewage_total = sum(sewage.values(), Decimal(0))
         add(
@@ -396,8 +375,7 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
             f"(V00583 + V00584 + V00585) / soma de V00580 a V00587: {inadequate}/{sewage_total} moradores.",
         )
 
-        # U1 a U5: entorno dos domicílios (moradores), excluindo "não declarado".
-        env = lambda n: cell(entorno[code], f"V{n:05d}", files["entorno"])  # noqa: E731
+        env = lambda n: cell(entorno[code], f"V{n:05d}", files["entorno"])
         for key, yes, no, label in (
             ("street_lighting_share", 5212, 5213, "iluminação pública"),
             ("paved_street_share", 5206, 5207, "via pavimentada"),
@@ -420,8 +398,7 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
             f"V05230 / soma de V05230 a V05233: {trees[5230]}/{no_trees_total} moradores; exclui 'não declarado'.",
         )
 
-        # D7, D8, D9: composição por sexo e idade (arquivo de demografia).
-        demo = lambda n: cell(demografia[code], f"V{n:05d}", files["demografia"])  # noqa: E731
+        demo = lambda n: cell(demografia[code], f"V{n:05d}", files["demografia"])
         sex_total = demo(1007) + demo(1008)
         age_total = sum((demo(n) for n in range(1031, 1042)), Decimal(0))
         children = sum((demo(n) for n in (1031, 1032, 1033)), Decimal(0))
@@ -445,8 +422,7 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
             f"(V01040 + V01041) / soma de V01031 a V01041: {elderly}/{age_total} moradores.",
         )
 
-        # S1: taxa de alfabetização de 15 anos ou mais (arquivo de alfabetização).
-        lit = lambda n: cell(alfabetizacao[code], f"V{n:05d}", files["alfabetizacao"])  # noqa: E731
+        lit = lambda n: cell(alfabetizacao[code], f"V{n:05d}", files["alfabetizacao"])
         literate, illiterate = lit(900), lit(901)
         add(
             code,
@@ -466,7 +442,6 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
                 f"Soma de V00748 a V00760 = {by_age} e V00900 = {literate}.",
             )
 
-        # Verificações de qualidade.
         households = cell(domicilio1[code], "V00001", files["domicilio1"])
         residents = cell(domicilio1[code], "V00005", files["domicilio1"])
         responsibles = cell(renda[code], "V06001", files["renda"])
@@ -506,9 +481,6 @@ def ibge_observations(files: dict[str, Path], quality: Quality) -> list[Observat
     return observations
 
 
-# --------------------------------------------------------------------------- EPE (Bahia)
-
-
 def epe_observations(path: Path, quality: Quality) -> list[Observation]:
     rows = iter_xlsx_rows(path, None)
     header = next(rows, None)
@@ -543,7 +515,6 @@ def epe_observations(path: Path, quality: Quality) -> list[Observation]:
         count_raw = _value(row, index["consumidores"])
         if consumo_raw is None or count_raw is None:
             blanks[year] += 1
-        # Célula vazia vira zero (são categorias muito pequenas); a ocorrência vai ao relatório.
         consumption[year] += required_number(consumo_raw if consumo_raw is not None else 0, "Consumo")
         if month == 12:
             count = required_number(count_raw if count_raw is not None else 0, "Consumidores")
@@ -620,9 +591,6 @@ def epe_observations(path: Path, quality: Quality) -> list[Observation]:
     return observations
 
 
-# --------------------------------------------------------------------------- IPEA (Salvador)
-
-
 def ivs_observations(path: Path, quality: Quality) -> list[Observation]:
     rows = iter_xlsx_rows(path, "Município")
     header = next(rows, None)
@@ -668,11 +636,7 @@ def ivs_observations(path: Path, quality: Quality) -> list[Observation]:
     return observations
 
 
-# --------------------------------------------------------------------------- orquestração
-
-
 def validate_scales(observations: list[Observation]) -> None:
-    """Espelha o gatilho do banco: a escala do indicador deve ser a do território."""
     for observation in observations:
         scale = INDICATOR_SCALE.get(observation.indicator_key)
         territory_type = TERRITORY_TYPES.get(observation.territory_code)
@@ -707,9 +671,6 @@ def collect_observations(
             raise ValueError(f"Observação duplicada: {natural_key}")
         seen.add(natural_key)
     return observations
-
-
-# --------------------------------------------------------------------------- Supabase
 
 
 class SupabaseRest:
@@ -793,9 +754,6 @@ def load_observations(client: SupabaseRest, observations: list[Observation]) -> 
     return written
 
 
-# --------------------------------------------------------------------------- relatório
-
-
 def write_report(path: Path, observations: list[Observation], quality: Quality, groups: list[str]) -> None:
     by_source: dict[str, int] = defaultdict(int)
     for obs in observations:
@@ -831,9 +789,6 @@ def write_report(path: Path, observations: list[Observation], quality: Quality, 
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-
-
-# --------------------------------------------------------------------------- CLI
 
 
 def main(argv: list[str] | None = None) -> int:

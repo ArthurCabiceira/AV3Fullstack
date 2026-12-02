@@ -47,7 +47,6 @@ def column_letter(index: int) -> str:
 
 
 def make_xlsx(path: Path, sheets: dict[str, list[list[object]]], shared: bool = False) -> Path:
-    """Cria um xlsx mínimo. Texto vai como inlineStr (ou sharedStrings); None omite a célula."""
     strings: list[str] = []
     sheet_xml: list[str] = []
     for rows in sheets.values():
@@ -100,7 +99,6 @@ def make_xlsx(path: Path, sheets: dict[str, list[list[object]]], shared: bool = 
 
 
 def build_ibge_files(directory: Path) -> dict[str, Path]:
-    """Conjunto mínimo de CSVs do IBGE com valores fáceis de conferir à mão."""
     files = {
         "basico": directory / "basico.csv",
         "domicilio1": directory / "domicilio1.csv",
@@ -132,7 +130,6 @@ def build_ibge_files(directory: Path) -> dict[str, Path]:
         [*ids, *sewage_columns],
         rows(
             {
-                # rede=90, ligada=2, nao ligada=2, rudimentar=2, vala=2, rio=2, outra=0, inexistente=0 => 100
                 "b": ["90", "2", "2", "2", "2", "2", "0", "0"],
                 "p": ["50", "0", "0", "0", "0", "0", "0", "0"],
                 "o": ["1"] * 8,
@@ -142,10 +139,9 @@ def build_ibge_files(directory: Path) -> dict[str, Path]:
     demo_columns = [f"V{n:05d}" for n in range(1006, 1042)]
 
     def demo(total: int, men: int, women: int, bands: list[int]) -> list[str]:
-        unused = ["0"] * 22  # V01009 a V01030 (sexo por idade), sem uso aqui
+        unused = ["0"] * 22
         return [str(v) for v in [total, men, women, *unused, *bands]]
 
-    # faixas V01031..V01041: 0-4, 5-9, 10-14, 15-19, 20-24, 25-29, 30-39, 40-49, 50-59, 60-69, 70+
     write_csv(
         files["demografia"],
         [*ids, *demo_columns],
@@ -259,25 +255,25 @@ class IbgeTests(unittest.TestCase):
         beiru, pernambues = BEIRU[0], PERNAMBUES[0]
         self.assertEqual(len(observations), 32)
         self.assertEqual(values[(beiru, "territory_area_km2")], 2.0)
-        self.assertEqual(values[(beiru, "population_density")], 20000.0)  # 40000 / 2,0
-        self.assertEqual(values[(pernambues, "population_density")], 13141.0)  # 52564 / 4,0
+        self.assertEqual(values[(beiru, "population_density")], 20000.0)
+        self.assertEqual(values[(pernambues, "population_density")], 13141.0)
         self.assertEqual(values[(beiru, "responsible_income_mean")], 2035.87)
         self.assertEqual(values[(beiru, "median_income_minimum_wage_ratio")], 1.0)
-        self.assertEqual(values[(beiru, "sewage_network_share")], 90.0)  # 90 / 100
-        self.assertEqual(values[(beiru, "sewage_inadequate_share")], 6.0)  # (2+2+2) / 100
+        self.assertEqual(values[(beiru, "sewage_network_share")], 90.0)
+        self.assertEqual(values[(beiru, "sewage_inadequate_share")], 6.0)
         self.assertEqual(values[(pernambues, "sewage_network_share")], 100.0)
-        self.assertAlmostEqual(values[(beiru, "street_lighting_share")], 90.0)  # 90 / (90+10)
+        self.assertAlmostEqual(values[(beiru, "street_lighting_share")], 90.0)
         self.assertAlmostEqual(values[(beiru, "paved_street_share")], 99.0)
         self.assertAlmostEqual(values[(beiru, "storm_drain_share")], 60.0)
         self.assertAlmostEqual(values[(beiru, "sidewalk_share")], 40.0)
-        self.assertAlmostEqual(values[(beiru, "no_trees_share")], 75.0)  # 75 / (75+10+5+10)
+        self.assertAlmostEqual(values[(beiru, "no_trees_share")], 75.0)
         self.assertEqual(values[(pernambues, "street_lighting_share")], 100.0)
-        self.assertEqual(values[(beiru, "female_population_share")], 60.0)  # 60 / (40 + 60)
-        self.assertEqual(values[(beiru, "child_population_share")], 30.0)  # (10+10+10) / 100
-        self.assertEqual(values[(beiru, "elderly_population_share")], 10.0)  # (5+5) / 100
+        self.assertEqual(values[(beiru, "female_population_share")], 60.0)
+        self.assertEqual(values[(beiru, "child_population_share")], 30.0)
+        self.assertEqual(values[(beiru, "elderly_population_share")], 10.0)
         self.assertEqual(values[(pernambues, "child_population_share")], 20.0)
-        self.assertEqual(values[(pernambues, "elderly_population_share")], 20.0)  # (0+20) / 100
-        self.assertEqual(values[(beiru, "literacy_rate_15_plus")], 95.0)  # 95 / (95 + 5)
+        self.assertEqual(values[(pernambues, "elderly_population_share")], 20.0)
+        self.assertEqual(values[(beiru, "literacy_rate_15_plus")], 95.0)
         self.assertEqual(values[(pernambues, "literacy_rate_15_plus")], 100.0)
 
     def test_every_observation_has_a_source_year_and_note(self):
@@ -290,7 +286,7 @@ class IbgeTests(unittest.TestCase):
     def test_population_mismatch_between_files_is_a_warning_not_an_error(self):
         _, _, quality = self.collect()
         warnings = [c for c in quality.checks if c.status == "aviso" and c.title.startswith("População")]
-        self.assertEqual(len(warnings), 1)  # Beiru: 40000 (básico) vs 38323 (demografia)
+        self.assertEqual(len(warnings), 1)
         self.assertIn("Beiru", warnings[0].title)
 
     def test_wrong_neighborhood_name_is_rejected(self):
@@ -343,10 +339,10 @@ class EpeTests(unittest.TestCase):
             quality = Quality()
             observations = epe_observations(make_xlsx(Path(directory) / "e.xlsx", {"Sheet1": rows}), quality)
         values = {o.indicator_key: o.value for o in observations}
-        self.assertEqual(values["residential_consumers"], 125.0)  # só dezembro: 100 + 25
-        self.assertEqual(values["residential_energy_consumption"], 180.0)  # 12 x (10 + 5)
-        self.assertEqual(values["social_tariff_consumers_share"], 20.0)  # 25 / 125
-        self.assertEqual(values["residential_consumption_per_consumer"], 120.0)  # 180 x 1000 / 125 / 12
+        self.assertEqual(values["residential_consumers"], 125.0)
+        self.assertEqual(values["residential_energy_consumption"], 180.0)
+        self.assertEqual(values["social_tariff_consumers_share"], 20.0)
+        self.assertEqual(values["residential_consumption_per_consumer"], 120.0)
         self.assertTrue(all(o.territory_code == "29" and o.source_slug == "epe-anuario" for o in observations))
 
     def test_incomplete_year_has_no_annual_consumption_and_is_flagged(self):
@@ -361,7 +357,7 @@ class EpeTests(unittest.TestCase):
     def test_blank_cells_are_zero_and_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             rows = [self.HEADER, *self.rows_for_year(2013)]
-            rows.append(["20130101", "Cativo", "Nordeste", "BA", "Residencial", "Baixa Renda", 3])  # sem consumo
+            rows.append(["20130101", "Cativo", "Nordeste", "BA", "Residencial", "Baixa Renda", 3])
             quality = Quality()
             observations = epe_observations(make_xlsx(Path(directory) / "e.xlsx", {"Sheet1": rows}), quality)
         self.assertTrue(observations)
@@ -370,7 +366,7 @@ class EpeTests(unittest.TestCase):
     def test_tariff_jump_is_flagged(self):
         with tempfile.TemporaryDirectory() as directory:
             rows = [self.HEADER, *self.rows_for_year(2014, base=100)]
-            for month in range(1, 13):  # 2015: baixa renda passa de 20% para 50% do total
+            for month in range(1, 13):
                 date = f"2015{month:02d}01"
                 rows.append([date, "Cativo", "Nordeste", "BA", "Residencial", "Convencional (Excepto Baixa Renda)", 50, 1])
                 rows.append([date, "Cativo", "Nordeste", "BA", "Residencial", "Baixa Renda", 50, 1])
@@ -391,8 +387,8 @@ class IvsTests(unittest.TestCase):
             self.HEADER,
             ["2927408", 2010, *total, 0.35, "0,426", "0,300", "0,324"],
             ["2927408", 2000, *total, "0.449000", "0,456", "0,439", "0,451"],
-            ["2927408", 2010, "Branco", *total[1:], 0.9, "0,9", "0,9", "0,9"],  # desagregação: ignorada
-            ["2905701", 2010, *total, 0.1, "0,1", "0,1", "0,1"],  # outro município: ignorado
+            ["2927408", 2010, "Branco", *total[1:], 0.9, "0,9", "0,9", "0,9"],
+            ["2905701", 2010, *total, 0.1, "0,1", "0,1", "0,1"],
         ]
         with tempfile.TemporaryDirectory() as directory:
             quality = Quality()
@@ -434,7 +430,6 @@ class ScaleTests(unittest.TestCase):
 
 
 class FakeClient(SupabaseRest):
-    """Cliente falso: registra as chamadas, sem rede."""
 
     def __init__(self, known: dict[str, dict[str, str]]):
         super().__init__("http://localhost", "chave-de-teste")
@@ -489,7 +484,6 @@ class LoadTests(unittest.TestCase):
     "dados_brutos/ não está completo nesta máquina",
 )
 class RealDataTests(unittest.TestCase):
-    """Confere os valores do catálogo (docs/catalogo_indicadores.md) contra os arquivos oficiais."""
 
     @classmethod
     def setUpClass(cls):

@@ -142,7 +142,6 @@ WATER_VARIABLES = {6: "V00508", 17: "V00540", 23: "V00612", 24: "V00613", 27: "V
 
 
 def parse_decimal(raw_value: str | None, field_name: str) -> Decimal | None:
-    """Parse the CSV's Brazilian decimal notation; missing values stay explicit."""
     value = (raw_value or "").strip()
     if not value or value == ".":
         return None
@@ -153,7 +152,6 @@ def parse_decimal(raw_value: str | None, field_name: str) -> Decimal | None:
 
 
 def read_target_rows(csv_path: Path) -> list[dict[str, Any]]:
-    """Read only the two specified Salvador neighborhoods and documented fields."""
     found: dict[str, dict[str, Any]] = {}
     with csv_path.open("r", encoding="cp1252", newline="") as source_file:
         reader = csv.DictReader(source_file, delimiter=";")
@@ -201,7 +199,6 @@ def parse_excel_count(value: Any, cell: str) -> int:
 
 
 def read_workbook_observations(workbook_path: Path) -> list[dict[str, Any]]:
-    """Extract documented IBGE neighborhood metrics and retain their denominators."""
     workbook = load_workbook(workbook_path, read_only=True, data_only=True)
     try:
         expected_sheets = {"Resumo", "Água e Lixo"}
@@ -343,7 +340,6 @@ def upsert(
     conflict_column: str,
     records: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Upsert records through PostgREST and require a returned representation."""
     query = urlencode({"on_conflict": conflict_column})
     request = Request(
         f"{supabase_url.rstrip('/')}/rest/v1/{table}?{query}",

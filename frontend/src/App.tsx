@@ -142,7 +142,6 @@ const emptyData: DashboardData = {
 
 const salvadorBounds = L.latLngBounds([-12.99, -38.48], [-12.93, -38.43]);
 
-/** Enquadra os bairros selecionados; sem polígonos, mostra a região dos dois bairros. */
 function mapBounds(territories: DashboardData["territories"]): L.LatLngBounds {
   const codes = territories.map((territory) => territory.code);
   const shapes = (neighborhoodShapes as FeatureCollection).features.filter((feature) =>
@@ -201,7 +200,6 @@ function App() {
         const targets = loaded.territories.filter((item) => defaultTerritoryCodes.includes(item.code));
         return (targets.length ? targets : loaded.territories.slice(0, 2)).map((item) => item.id);
       });
-      // Começa no ano mais recente com dados de bairro (EPE e IVS têm anos fora do Censo).
       const neighborhoodIds = new Set(loaded.territories.map((item) => item.id));
       const neighborhoodYears = loaded.observations
         .filter((item) => neighborhoodIds.has(item.territoryId))
@@ -222,7 +220,6 @@ function App() {
   useEffect(() => {
     if (yearApplies && !neighborhoodYears.includes(selectedYear)) setSelectedYear(neighborhoodYears[0]);
     if (!sourceChoices.some((option) => option.value === selectedSource)) setSelectedSource("all");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDimension, data.observations]);
 
   const filteredTerritories = useMemo(
@@ -247,8 +244,6 @@ function App() {
     [data.observations, selectedDimension, selectedSource, selectedTerritories, selectedYear],
   );
 
-  // Estado (EPE) e município (IVS) são contexto: ficam de fora da comparação dos bairros e
-  // aparecem em painel próprio, com todos os anos, sem serem atribuídos a nenhum bairro.
   const contextObservations = useMemo(() => {
     const neighborhoodIds = new Set(data.territories.map((territory) => territory.id));
     return data.observations.filter(

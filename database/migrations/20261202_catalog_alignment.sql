@@ -1,24 +1,3 @@
--- Alinhamento do banco ao catálogo de indicadores (docs/catalogo_indicadores.md).
---
--- O que faz:
---   1. indicators: classification (observed/derived/proxy), geographic_scale,
---      availability e catalog_code.
---   2. dimension passa a aceitar 'socioenergetica'.
---   3. Trigger que impede registrar uma observação em território de escala
---      diferente da escala do indicador (dado estadual nunca vira dado de bairro).
---   4. Alinha os indicadores existentes ao catálogo e cadastra os que faltam.
---   5. Corrige datas e escopo das fontes.
---   6. dashboard_observations ganha colunas no final (as atuais não mudam).
---
--- É idempotente: pode ser executada mais de uma vez.
--- Única remoção: indicadores genéricos substituídos pelos do catálogo, apenas
--- quando não têm nenhuma observação (seção 5).
--- Observação: is_derived é mantido por compatibilidade com o ETL e o frontend.
--- A referência passa a ser classification; alinhar is_derived no ETL quando ele
--- for estendido.
-
--- 1. Novas colunas em indicators ------------------------------------------------
-
 alter table public.indicators
   add column if not exists classification text,
   add column if not exists geographic_scale text not null default 'neighborhood',
@@ -44,8 +23,6 @@ create unique index if not exists indicators_catalog_code_key
   on public.indicators (catalog_code)
   where catalog_code is not null;
 
--- Quando a classificação não é informada (por exemplo, pelo ETL atual), deriva-a
--- de is_derived.
 create or replace function public.set_indicator_classification()
 returns trigger
 language plpgsql
@@ -69,8 +46,6 @@ set classification = case when is_derived then 'derived' else 'observed' end
 where classification is null;
 
 alter table public.indicators alter column classification set not null;
-
--- 2. Dimensão socioenergética ----------------------------------------------------
 
 do $$
 declare
@@ -96,8 +71,6 @@ alter table public.indicators
       'energetica', 'socioenergetica'
     )
   );
-
--- 3. Escala do indicador x tipo de território -------------------------------------
 
 create or replace function public.enforce_observation_scale()
 returns trigger
@@ -130,9 +103,6 @@ create trigger observations_enforce_scale
   before insert or update of territory_id, indicator_id on public.observations
   for each row execute function public.enforce_observation_scale();
 
--- 4. Indicadores -----------------------------------------------------------------
-
--- 4.1 Indicadores genéricos substituídos pelos do catálogo (só se não tiverem dados).
 delete from public.indicators i
 where i.indicator_key in (
     'household_income', 'schooling', 'water_supply', 'sewage',
@@ -140,7 +110,6 @@ where i.indicator_key in (
   )
   and not exists (select 1 from public.observations o where o.indicator_id = i.id);
 
--- 4.2 Indicadores já existentes: código do catálogo, classe e escala.
 update public.indicators i
 set catalog_code = v.code,
     classification = v.classification,
@@ -176,7 +145,6 @@ set availability = 'unavailable',
     methodology = 'Sem fonte por bairro: os agregados do Censo 2022 por bairro não trazem acesso à eletricidade e a EPE publica só a escala estadual. Registrar como limitação.'
 where indicator_key = 'electricity_access';
 
--- 4.3 Indicadores novos do catálogo.
 insert into public.indicators (
   indicator_key, name, description, unit, dimension, methodology,
   is_derived, classification, geographic_scale, catalog_code
@@ -269,13 +237,10 @@ set name = excluded.name,
     geographic_scale = excluded.geographic_scale,
     catalog_code = excluded.catalog_code;
 
--- 4.4 Disponibilidade: 'available' quando já há observação registrada.
 update public.indicators i
 set availability = 'available'
 where i.availability <> 'unavailable'
   and exists (select 1 from public.observations o where o.indicator_id = i.id);
-
--- 5. Fontes ----------------------------------------------------------------------
 
 update public.sources
 set accessed_at = date '2026-12-02'
@@ -289,8 +254,6 @@ where source_slug = 'ipea-atlas-ivs';
 update public.sources
 set source_url = 'https://www.epe.gov.br/pt/publicacoes-dados-abertos/dados-abertos/dados-do-anuario-estatistico-de-energia-eletrica'
 where source_slug = 'epe-anuario';
-
--- 6. View do dashboard (colunas novas no final) ----------------------------------
 
 create or replace view public.dashboard_observations
 with (security_invoker = true)

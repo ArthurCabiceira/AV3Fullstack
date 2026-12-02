@@ -21,7 +21,7 @@ DEFAULT_SHAPEFILE = ROOT / "dados_brutos" / "malha_bairros" / "BA_bairros_CD2022
 DEFAULT_OUTPUT = ROOT / "frontend" / "src" / "data" / "bairros.geo.json"
 TARGETS = {"2927408018": "Beiru / Tancredo Neves", "2927408117": "Pernambués"}
 POLYGON = 5
-DECIMALS = 6  # ~0,1 m
+DECIMALS = 6
 
 
 def read_dbf(path: Path, encoding: str) -> Iterator[dict[str, str]]:
@@ -36,7 +36,7 @@ def read_dbf(path: Path, encoding: str) -> Iterator[dict[str, str]]:
     for index in range(record_count):
         start = header_length + index * record_length
         record = data[start : start + record_length]
-        if record[:1] == b"*":  # registro apagado: mantém o alinhamento com o .shp
+        if record[:1] == b"*":
             yield {}
             continue
         position = 1
@@ -48,7 +48,6 @@ def read_dbf(path: Path, encoding: str) -> Iterator[dict[str, str]]:
 
 
 def read_shp(path: Path) -> Iterator[list[list[tuple[float, float]]] | None]:
-    """Um item por registro: lista de anéis (cada anel, lista de pontos); None para registro nulo."""
     data = path.read_bytes()
     shape_type = struct.unpack("<i", data[32:36])[0]
     if shape_type != POLYGON:
@@ -75,12 +74,11 @@ def signed_area(ring: list[tuple[float, float]]) -> float:
 
 
 def to_geometry(rings: list[list[tuple[float, float]]]) -> dict[str, Any]:
-    """No shapefile o anel externo é horário e os furos são anti-horários; o GeoJSON pede o inverso."""
     polygons: list[list[list[list[float]]]] = []
     for ring in rings:
         rounded = [[round(x, DECIMALS), round(y, DECIMALS)] for x, y in ring]
         exterior = signed_area(ring) < 0
-        wanted_ccw = exterior  # externo vira anti-horário; furo vira horário
+        wanted_ccw = exterior
         if (signed_area(ring) > 0) != wanted_ccw:
             rounded.reverse()
         if exterior or not polygons:

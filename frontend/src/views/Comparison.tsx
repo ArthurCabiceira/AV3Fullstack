@@ -176,7 +176,6 @@ function GroupedBars({ kicker, title, subtitle, codes, rows, territories, unit }
   );
 }
 
-/** Gráficos por unidade para as abas de dimensão: uma barra por bairro e indicador. */
 export function DimensionCharts({ observations, territories }: { observations: Observation[]; territories: Territory[] }) {
   const rows = buildRows(observations, territories).filter((row) => row.code && row.code !== "D1");
   const units = Array.from(new Set(rows.map((row) => row.unit)));
@@ -213,7 +212,6 @@ interface IndicatorTableProps {
   showNotes?: boolean;
 }
 
-/** Tabela pivotada (um indicador por linha, um bairro por coluna) com busca, filtro e ordenação. */
 export function IndicatorTable({ kicker, title, rows, territories, showDifference = false, showNotes = false }: IndicatorTableProps) {
   const [query, setQuery] = useState("");
   const [dimension, setDimension] = useState("all");

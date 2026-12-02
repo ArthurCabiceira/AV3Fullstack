@@ -23,7 +23,6 @@ interface SourceRow {
   accessed_at: string | null;
 }
 
-/** Dicionário de indicadores e fontes, lidos das tabelas públicas do Supabase. */
 export async function loadCatalog(): Promise<Catalog> {
   if (!supabase) return { indicators: [], sources: [] };
 

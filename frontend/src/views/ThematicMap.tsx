@@ -14,7 +14,6 @@ const layers = [
   { id: "social", label: "Social" },
 ];
 
-// Indicadores em que valor alto indica condição pior: usam a escala quente.
 const riskKeys = new Set(["sewage_inadequate_share", "no_trees_share", "waste_disposal_public_space_share"]);
 
 const coolScale = ["#e4f3ee", "#0b5d4c"];
@@ -47,7 +46,6 @@ export function ThematicMap({ observations, territories, year }: ThematicMapProp
     return Object.values(seen).sort((left, right) => (left.catalogCode ?? "").localeCompare(right.catalogCode ?? "", "pt-BR", { numeric: true }));
   }, [observations, layer]);
 
-  // Sem escolha do usuário, abre o indicador em que os bairros mais se diferenciam (mapa mais legível).
   const mostContrasting = useMemo(() => {
     const spread = (key: string) => {
       const numbers = territories
