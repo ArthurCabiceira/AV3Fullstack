@@ -538,3 +538,20 @@ body { line-height: 1.45; }
   .dictionary-filters { display: grid; grid-template-columns: 1fr; gap: 10px; }
   .dictionary-filters .filter-field, .dictionary-filters .select-wrap, .dictionary-search input { min-width: 0; width: 100%; box-sizing: border-box; }
 }
+
+/* Painéis sem recuo interno: padding uniforme e alinhamento do painel lateral do mapa */
+.top-differences, .comparison-chart, .thematic-map-panel, .thematic-side, .methodology-page > .panel:not(.dimension-intro):not(.observation-panel) { padding: 20px 22px; box-sizing: border-box; }
+.thematic-side h2 { margin: 4px 0 8px; font-size: 20px; line-height: 1.25; }
+.thematic-side .method-copy { margin: 0 0 12px; }
+.thematic-side .detail-stat { margin-top: 0; padding: 12px 0; }
+.thematic-side .detail-stat > span { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #44534b; }
+.thematic-side .detail-stat strong { font-size: 16px; }
+.thematic-side .swatch { margin-right: 0; flex: none; }
+.thematic-side .context-note { margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: #f4f7f5; color: #4b5852; font-size: 13px; line-height: 1.55; }
+.map-limits { margin-top: 18px; padding-top: 14px; border-top: 1px solid #edf0ee; font-size: 13px; }
+.map-limits ul { color: #5d6b64; line-height: 1.5; }
+.thematic-map-panel .layer-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-bottom: 14px; }
+.thematic-map-panel .layer-controls .filter-field { flex: 1 1 280px; max-width: 460px; }
+.thematic-map-panel .select-wrap { display: block; }
+.thematic-map-panel .select-wrap select { width: 100%; }
+.map-legend-scale { padding-top: 4px; }
