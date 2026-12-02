@@ -358,3 +358,12 @@ h1, h2, h3, p { margin-top: 0; }
   .integration-panel h2 { font-size: 17px; }
   .territory-total { font-size: 8px; }
 }
+
+/* Painel de contexto estadual e municipal */
+.context-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; padding: 4px 0 8px; }
+.context-card { border: 1px solid #e3e8e5; border-radius: 12px; padding: 14px 16px; background: #fff; }
+.observation-panel .context-card h3 { margin: 0; font-size: 0.95rem; line-height: 1.3; }
+.observation-panel .context-scope { display: block; color: #6b7771; font-size: 0.78rem; margin: 2px 0 8px; }
+.observation-panel .context-chart { height: 150px; }
+.observation-panel .context-summary { margin: 8px 0 0; font-weight: 700; font-size: 0.85rem; }
+.observation-panel .context-note { margin: 4px 0 0; color: #6b7771; font-size: 0.75rem; }

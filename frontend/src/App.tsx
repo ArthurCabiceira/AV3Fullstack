@@ -29,6 +29,8 @@ import {
   CartesianGrid,
   Cell,
   LabelList,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -140,7 +142,15 @@ function formatChartValue(value: number | string | Array<number | string>): stri
 }
 
 function formatObservationValue(value: number, unit: string): string {
-  const fractionDigits = unit === "%" || unit === "pessoas/domicílio" ? 2 : 0;
+  const decimal = !Number.isInteger(value);
+  const fractionDigits =
+    unit === "%" || unit === "pessoas/domicílio" || unit === "razão"
+      ? 2
+      : decimal && Math.abs(value) < 10
+        ? 3
+        : decimal && Math.abs(value) < 1000
+          ? 2
+          : 0;
   const formatted = formatNumber(value, fractionDigits);
   return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`;
 }
@@ -181,7 +191,13 @@ function App() {
         const targets = loaded.territories.filter((item) => defaultTerritoryCodes.includes(item.code));
         return (targets.length ? targets : loaded.territories.slice(0, 2)).map((item) => item.id);
       });
-      if (loaded.years.length > 0) setSelectedYear(loaded.years[0]);
+      // Começa no ano mais recente com dados de bairro (EPE e IVS têm anos fora do Censo).
+      const neighborhoodIds = new Set(loaded.territories.map((item) => item.id));
+      const neighborhoodYears = loaded.observations
+        .filter((item) => neighborhoodIds.has(item.territoryId))
+        .map((item) => item.year);
+      if (neighborhoodYears.length > 0) setSelectedYear(Math.max(...neighborhoodYears));
+      else if (loaded.years.length > 0) setSelectedYear(loaded.years[0]);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Falha inesperada ao carregar dados.");
     } finally {
@@ -214,6 +230,18 @@ function App() {
       ),
     [data.observations, selectedDimension, selectedSource, selectedTerritories, selectedYear],
   );
+
+  // Estado (EPE) e município (IVS) são contexto: ficam de fora da comparação dos bairros e
+  // aparecem em painel próprio, com todos os anos, sem serem atribuídos a nenhum bairro.
+  const contextObservations = useMemo(() => {
+    const neighborhoodIds = new Set(data.territories.map((territory) => territory.id));
+    return data.observations.filter(
+      (observation) =>
+        !neighborhoodIds.has(observation.territoryId) &&
+        (selectedSource === "all" || observation.sourceSlug === selectedSource) &&
+        (selectedDimension === "overview" || observation.dimension === selectedDimension),
+    );
+  }, [data.observations, data.territories, selectedDimension, selectedSource]);
 
   const populationObservations = selectedObservations.filter(
     (observation) => observation.indicatorKey === "population_resident",
@@ -371,11 +399,13 @@ function App() {
               sourceLabel={sourceLabel}
               sourceUrl={referenceSource}
               territories={filteredTerritories}
+              contextObservations={contextObservations}
               onNavigate={navigateTo}
             />
           ) : (
             <DimensionView
               dimensionId={selectedDimension}
+              contextObservations={contextObservations}
               observations={selectedObservations}
               chartData={chartData}
               territories={filteredTerritories}
@@ -407,6 +437,7 @@ function App() {
 
 interface OverviewProps {
   observations: Observation[];
+  contextObservations: Observation[];
   populationObservations: Observation[];
   chartData: { name: string; residents: number; territoryId: string }[];
   totalPopulation: number;
@@ -420,6 +451,7 @@ interface OverviewProps {
 
 function Overview({
   observations,
+  contextObservations,
   populationObservations,
   chartData,
   totalPopulation,
@@ -593,9 +625,11 @@ function Overview({
         <div className="dimension-cards">
           {dimensions.map(({ id, label, icon: Icon }, index) => {
             const hasData = observations.some((item) => item.dimension === id);
+            const hasContext = contextObservations.some((item) => item.dimension === id);
+            const statusLabel = hasData ? "Com dados" : hasContext ? "Só contexto" : "A integrar";
             return (
             <button key={id} className={`dimension-card dimension-card-${index}`} onClick={() => onNavigate(id)}>
-              <span className="dimension-icon"><Icon size={18} /></span><span className="dimension-card-title">{label}</span><span className={`dimension-card-status ${hasData ? "status-ready" : ""}`}><i />{hasData ? "Com dados" : "A integrar"}</span><ArrowRight className="dimension-arrow" size={15} />
+              <span className="dimension-icon"><Icon size={18} /></span><span className="dimension-card-title">{label}</span><span className={`dimension-card-status ${hasData || hasContext ? "status-ready" : ""}`}><i />{statusLabel}</span><ArrowRight className="dimension-arrow" size={15} />
             </button>
             );
           })}
@@ -607,12 +641,62 @@ function Overview({
 
 interface DimensionViewProps {
   dimensionId: Dimension;
+  contextObservations: Observation[];
   observations: Observation[];
   chartData: { name: string; residents: number; territoryId: string }[];
   territories: DashboardData["territories"];
 }
 
-function DimensionView({ dimensionId, observations, chartData, territories }: DimensionViewProps) {
+function ContextPanel({ observations }: { observations: Observation[] }) {
+  const groups: Record<string, Observation[]> = {};
+  for (const observation of observations) {
+    const key = `${observation.indicatorKey}|${observation.territoryId}`;
+    groups[key] = [...(groups[key] ?? []), observation];
+  }
+  return (
+    <article className="panel observation-panel">
+      <div className="panel-heading">
+        <div>
+          <span className="section-kicker">CONTEXTO, NÃO É DADO DO BAIRRO</span>
+          <h2>Estado e município</h2>
+          <p>Séries da Bahia (EPE) e de Salvador (IPEA). Servem de pano de fundo e não são atribuídas a Beiru nem a Pernambués.</p>
+        </div>
+      </div>
+      <div className="context-grid">
+        {Object.values(groups).map((group) => {
+          const series = [...group].sort((left, right) => left.year - right.year);
+          const first = series[0];
+          const last = series[series.length - 1];
+          return (
+            <section className="context-card" key={`${first.indicatorKey}-${first.territoryId}`}>
+              <h3>{first.indicatorName}</h3>
+              <span className="context-scope">{first.territoryName} · {first.sourceName}</span>
+              <div className="context-chart">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={series} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+                    <CartesianGrid vertical={false} stroke="#edf0ee" />
+                    <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fill: "#87918c", fontSize: 11 }} />
+                    <YAxis width={52} axisLine={false} tickLine={false} tick={{ fill: "#87918c", fontSize: 11 }} domain={["auto", "auto"]} tickFormatter={(value: number) => new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1 }).format(value)} />
+                    <Tooltip formatter={(value: number | string | Array<number | string>) => [formatObservationValue(Number(value), first.unit), first.indicatorName]} labelFormatter={(label) => `Ano ${label}`} />
+                    <Line type="monotone" dataKey="value" stroke="#147d69" strokeWidth={2.5} dot={{ r: 3 }} isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <p className="context-summary">
+                {series.length > 1
+                  ? `${first.year}: ${formatObservationValue(first.value, first.unit)} → ${last.year}: ${formatObservationValue(last.value, last.unit)}`
+                  : `${first.year}: ${formatObservationValue(first.value, first.unit)}`}
+              </p>
+              {last.notes && <p className="context-note">{last.notes}</p>}
+            </section>
+          );
+        })}
+      </div>
+    </article>
+  );
+}
+
+function DimensionView({ dimensionId, contextObservations, observations, chartData, territories }: DimensionViewProps) {
   const content = dimensionContent[dimensionId];
   const isPopulation = dimensionId === "demografica";
   const dimensionObservations = observations.filter((item) => item.dimension === dimensionId);
@@ -625,7 +709,7 @@ function DimensionView({ dimensionId, observations, chartData, territories }: Di
       <div className="dimension-intro panel">
         <div className="dimension-intro-icon"><FileText size={20} /></div>
         <div><span className="section-kicker">INDICADORES & COBERTURA</span><h2>{content.heading}</h2><p>{content.description}</p></div>
-        <div className={`coverage-pill ${dimensionObservations.length ? "coverage-active" : ""}`}><span />{dimensionObservations.length ? `${dimensionObservations.length} registros` : "Dados a integrar"}</div>
+        <div className={`coverage-pill ${dimensionObservations.length || contextObservations.length ? "coverage-active" : ""}`}><span />{dimensionObservations.length ? `${dimensionObservations.length} registros` : contextObservations.length ? `${contextObservations.length} registros de contexto` : "Dados a integrar"}</div>
       </div>
 
       {isPopulation && chartData.length > 0 && (
@@ -697,7 +781,7 @@ function DimensionView({ dimensionId, observations, chartData, territories }: Di
             </table>
           </div>
         </article>
-      ) : dimensionObservations.length === 0 ? (
+      ) : dimensionObservations.length === 0 && contextObservations.length === 0 ? (
         <div className="panel integration-panel">
           <div className="integration-icon"><Database size={20} /></div>
           <span className="section-kicker">CONJUNTO DE INDICADORES</span>
@@ -709,6 +793,8 @@ function DimensionView({ dimensionId, observations, chartData, territories }: Di
           <div className="integration-source"><BookOpen size={15} /><span>Fonte prevista: <strong>{content.source}</strong></span></div>
         </div>
       ) : null}
+
+      {contextObservations.length > 0 && <ContextPanel observations={contextObservations} />}
     </section>
   );
 }
