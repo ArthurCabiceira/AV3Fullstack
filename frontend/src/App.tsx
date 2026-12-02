@@ -4,6 +4,7 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   Building2,
   ChevronDown,
@@ -41,9 +42,31 @@ import { GeoJSON, MapContainer, Popup, TileLayer } from "react-leaflet";
 import type { Feature, FeatureCollection } from "geojson";
 import neighborhoodShapes from "./data/bairros.geo.json";
 import { demoData } from "./data/demo";
+import { loadCatalog } from "./lib/catalog";
 import { loadDashboardData } from "./lib/dashboard";
+import { formatNumber, formatObservationValue } from "./lib/format";
 import { hasSupabaseConfig } from "./lib/supabase";
-import type { DashboardData, Dimension, Observation } from "./types";
+import type { Catalog, DashboardData, Dimension, Observation } from "./types";
+import { Comparison, DimensionCharts, IndicatorTable, buildRows } from "./views/Comparison";
+import { Methodology } from "./views/Methodology";
+import { ThematicMap } from "./views/ThematicMap";
+
+type ScreenId = Dimension | "overview" | "comparativo" | "mapa" | "metodologia";
+
+const screens: Record<"comparativo" | "mapa" | "metodologia", { heading: string; description: string }> = {
+  comparativo: {
+    heading: "Comparativo territorial",
+    description: "Beiru / Tancredo Neves e Pernambués lado a lado, com diferenças absolutas e percentuais.",
+  },
+  mapa: {
+    heading: "Mapa de vulnerabilidade",
+    description: "Limites oficiais dos bairros pintados por indicador, com legenda e limitações.",
+  },
+  metodologia: {
+    heading: "Metodologia e fontes",
+    description: "Dicionário de indicadores, fórmulas, escalas, anos, arquivos e limitações.",
+  },
+};
 
 const dimensions: {
   id: Dimension;
@@ -129,30 +152,12 @@ function mapBounds(territories: DashboardData["territories"]): L.LatLngBounds {
   return L.geoJSON({ type: "FeatureCollection", features: shapes } as FeatureCollection).getBounds();
 }
 
-function formatNumber(value: number, maximumFractionDigits = 0): string {
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits }).format(value);
-}
-
 function formatArea(value: number | null): string {
   return value === null ? "—" : `${formatNumber(value, 2)} km²`;
 }
 
 function formatChartValue(value: number | string | Array<number | string>): string {
   return formatNumber(Number(value));
-}
-
-function formatObservationValue(value: number, unit: string): string {
-  const decimal = !Number.isInteger(value);
-  const fractionDigits =
-    unit === "%" || unit === "pessoas/domicílio" || unit === "razão"
-      ? 2
-      : decimal && Math.abs(value) < 10
-        ? 3
-        : decimal && Math.abs(value) < 1000
-          ? 2
-          : 0;
-  const formatted = formatNumber(value, fractionDigits);
-  return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`;
 }
 
 function firstObservation(
@@ -167,9 +172,10 @@ function firstObservation(
 
 function App() {
   const [data, setData] = useState<DashboardData>(hasSupabaseConfig ? emptyData : demoData);
+  const [catalog, setCatalog] = useState<Catalog>({ indicators: [], sources: [] });
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selectedDimension, setSelectedDimension] = useState<Dimension | "overview">("overview");
+  const [selectedDimension, setSelectedDimension] = useState<ScreenId>("overview");
   const [selectedTerritories, setSelectedTerritories] = useState<string[]>([
     "2927408018",
     "2927408117",
@@ -183,8 +189,12 @@ function App() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const loaded = await loadDashboardData();
+      const [loaded, loadedCatalog] = await Promise.all([
+        loadDashboardData(),
+        loadCatalog().catch(() => ({ indicators: [], sources: [] }) as Catalog),
+      ]);
       setData(loaded);
+      setCatalog(loadedCatalog);
       setSelectedTerritories((current) => {
         const valid = current.filter((id) => loaded.territories.some((item) => item.id === id));
         if (valid.length) return valid;
@@ -209,6 +219,12 @@ function App() {
     void refreshData();
   }, []);
 
+  useEffect(() => {
+    if (yearApplies && !neighborhoodYears.includes(selectedYear)) setSelectedYear(neighborhoodYears[0]);
+    if (!sourceChoices.some((option) => option.value === selectedSource)) setSelectedSource("all");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDimension, data.observations]);
+
   const filteredTerritories = useMemo(
     () => data.territories.filter((territory) => selectedTerritories.includes(territory.id)),
     [data.territories, selectedTerritories],
@@ -221,7 +237,7 @@ function App() {
           observation.year === selectedYear &&
           selectedTerritories.includes(observation.territoryId) &&
           (selectedSource === "all" || observation.sourceSlug === selectedSource) &&
-          (selectedDimension === "overview" || observation.dimension === selectedDimension),
+          (!(selectedDimension in dimensionContent) || observation.dimension === selectedDimension),
       )
       .sort(
         (left, right) =>
@@ -239,20 +255,36 @@ function App() {
       (observation) =>
         !neighborhoodIds.has(observation.territoryId) &&
         (selectedSource === "all" || observation.sourceSlug === selectedSource) &&
-        (selectedDimension === "overview" || observation.dimension === selectedDimension),
+        (!(selectedDimension in dimensionContent) || observation.dimension === selectedDimension),
     );
   }, [data.observations, data.territories, selectedDimension, selectedSource]);
 
   const populationObservations = selectedObservations.filter(
     (observation) => observation.indicatorKey === "population_resident",
   );
-  const availableYears = data.years.length ? data.years : [2022];
+  const neighborhoodIds = useMemo(() => new Set(data.territories.map((item) => item.id)), [data.territories]);
+  const inDimension = (observation: Observation) => !(selectedDimension in dimensionContent) || observation.dimension === selectedDimension;
+  const onlyNeighborhoods = !(selectedDimension in dimensionContent) && selectedDimension !== "metodologia";
+  const scopeObservations = data.observations.filter(
+    (observation) => inDimension(observation) && (!onlyNeighborhoods || neighborhoodIds.has(observation.territoryId)),
+  );
+  const neighborhoodYears = Array.from(
+    new Set(scopeObservations.filter((item) => neighborhoodIds.has(item.territoryId)).map((item) => item.year)),
+  ).sort((a, b) => b - a);
+  const yearApplies = neighborhoodYears.length > 0;
+  const availableYears = yearApplies ? neighborhoodYears : data.years.length ? data.years : [2022];
+  const sourceChoices = sourceOptions.filter(
+    (option) => option.value === "all" || scopeObservations.some((item) => item.sourceSlug === option.value),
+  );
+  const singleSource = sourceChoices.length <= 2 ? sourceChoices.find((option) => option.value !== "all") : undefined;
   const totalPopulation = populationObservations.reduce((sum, item) => sum + item.value, 0);
   const meanDensity = populationObservations.reduce((sum, item) => {
     return sum + (item.areaKm2 ? item.value / item.areaKm2 : 0);
   }, 0);
   const territoryCount = filteredTerritories.length;
-  const dimension = selectedDimension === "overview" ? null : dimensionContent[selectedDimension];
+  const dimension = selectedDimension in dimensionContent ? dimensionContent[selectedDimension as Dimension] : null;
+  const screen = dimension ?? (selectedDimension in screens ? screens[selectedDimension as keyof typeof screens] : null);
+  const dimensionsWithData = new Set(data.observations.map((item) => item.dimension));
   const lead = populationObservations[0];
   const sourceLabel =
     selectedSource === "all"
@@ -265,17 +297,19 @@ function App() {
   }));
   const referenceSource = lead?.sourceUrl;
 
-  const toggleTerritory = (id: string) => {
-    setSelectedTerritories((current) =>
-      current.includes(id)
-        ? current.length > 1
-          ? current.filter((item) => item !== id)
-          : current
-        : [...current, id],
-    );
+  const selectOnly = (id: string) => setSelectedTerritories([id]);
+  const selectAll = () => setSelectedTerritories(data.territories.map((item) => item.id));
+  const resetFilters = () => {
+    selectAll();
+    setSelectedSource("all");
+    if (neighborhoodYears.length) setSelectedYear(neighborhoodYears[0]);
   };
+  const filtersChanged =
+    selectedSource !== "all" ||
+    selectedTerritories.length !== data.territories.length ||
+    (neighborhoodYears.length > 0 && selectedYear !== neighborhoodYears[0]);
 
-  const navigateTo = (dimensionId: Dimension | "overview") => {
+  const navigateTo = (dimensionId: ScreenId) => {
     setSelectedDimension(dimensionId);
     setSidebarOpen(false);
   };
@@ -298,6 +332,15 @@ function App() {
           <button className={`nav-item ${selectedDimension === "overview" ? "active" : ""}`} onClick={() => navigateTo("overview")}>
             <Layers3 size={18} /><span>Visão geral</span>
           </button>
+          <button className={`nav-item ${selectedDimension === "comparativo" ? "active" : ""}`} onClick={() => navigateTo("comparativo")}>
+            <BarChart3 size={18} /><span>Comparativo territorial</span>
+          </button>
+          <button className={`nav-item ${selectedDimension === "mapa" ? "active" : ""}`} onClick={() => navigateTo("mapa")}>
+            <MapPin size={18} /><span>Mapa de vulnerabilidade</span>
+          </button>
+          <button className={`nav-item ${selectedDimension === "metodologia" ? "active" : ""}`} onClick={() => navigateTo("metodologia")}>
+            <BookOpen size={18} /><span>Metodologia e fontes</span>
+          </button>
         </nav>
 
         <div className="sidebar-label dimension-label">DIMENSÕES</div>
@@ -305,7 +348,7 @@ function App() {
           {dimensions.map(({ id, label, icon: Icon }) => (
             <button key={id} className={`nav-item ${selectedDimension === id ? "active" : ""}`} onClick={() => navigateTo(id)}>
               <Icon size={18} /><span>{label}</span>
-              {id !== "demografica" && <span className="nav-dot" title="Dados aguardando integração" />}
+              {!dimensionsWithData.has(id) && <span className="nav-dot" title="Dados aguardando integração" />}
             </button>
           ))}
         </nav>
@@ -323,7 +366,7 @@ function App() {
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-button menu-toggle" onClick={() => setSidebarOpen(true)} aria-label="Abrir menu"><Menu size={20} /></button>
-            <div className="breadcrumb"><span>Observatório</span><ArrowRight size={13} /><strong>{dimension?.heading ?? "Visão geral"}</strong></div>
+            <div className="breadcrumb"><span>Observatório</span><ArrowRight size={13} /><strong>{screen?.heading ?? "Visão geral"}</strong></div>
           </div>
           <div className="topbar-actions">
             <span className="updated-label"><span className="status-dot" /> Censo 2022</span>
@@ -352,41 +395,56 @@ function App() {
           <section className="page-heading">
             <div>
               <div className="eyebrow"><span className="eyebrow-line" /> OBSERVATÓRIO DE VULNERABILIDADE SOCIOENERGÉTICA</div>
-              <h1>{dimension?.heading ?? "Dois territórios, uma Salvador."}</h1>
-              <p>{dimension?.description ?? "Indicadores oficiais para compreender e comparar as condições de vida nos bairros da cidade."}</p>
+              <h1>{screen?.heading ?? "Dois territórios, uma Salvador."}</h1>
+              <p>{screen?.description ?? "Indicadores oficiais para compreender e comparar as condições de vida nos bairros da cidade."}</p>
             </div>
             <div className="heading-meta"><span className="live-badge"><span /> DADOS OFICIAIS</span><span className="heading-location"><MapPin size={14} /> Salvador, BA</span></div>
           </section>
 
+          {selectedDimension !== "metodologia" && (
           <section className="filter-bar" aria-label="Filtros do painel">
             <div className="filter-title"><Search size={16} /><span>Filtros</span></div>
             <div className="filter-divider" />
-            <label className="filter-field">
-              <span className="filter-caption">ANO</span>
-              <span className="select-wrap"><select value={selectedYear} onChange={(event) => setSelectedYear(Number(event.target.value))}>{availableYears.map((year) => <option key={year} value={year}>{year}</option>)}</select><ChevronDown size={14} /></span>
-            </label>
-            <div className="filter-divider" />
-            <label className="filter-field source-filter">
-              <span className="filter-caption">FONTE</span>
-              <span className="select-wrap"><select value={selectedSource} onChange={(event) => setSelectedSource(event.target.value)}>{sourceOptions.map((source) => <option key={source.value} value={source.value}>{source.label}</option>)}</select><ChevronDown size={14} /></span>
-            </label>
-            <div className="filter-divider" />
             <div className="territory-filter">
-              <span className="filter-caption">TERRITÓRIOS</span>
-              <div className="territory-chips">
-                {data.territories.map((territory, index) => (
-                  <button
-                    key={territory.id}
-                    className={`territory-chip ${selectedTerritories.includes(territory.id) ? "selected" : ""}`}
-                    onClick={() => toggleTerritory(territory.id)}
-                    title={`Filtrar ${territory.name}`}
-                  >
-                    <span className={`chip-dot chip-${index % 2}`} />{territory.name}
-                  </button>
-                ))}
+              <span className="filter-caption">BAIRROS</span>
+              <div className="segmented" role="group" aria-label="Bairros exibidos">
+                <button className={selectedTerritories.length === data.territories.length ? "active" : ""} onClick={selectAll} aria-pressed={selectedTerritories.length === data.territories.length}>Ambos</button>
+                {data.territories.map((territory, index) => {
+                  const active = selectedTerritories.length === 1 && selectedTerritories[0] === territory.id;
+                  return (
+                    <button key={territory.id} className={active ? "active" : ""} onClick={() => selectOnly(territory.id)} aria-pressed={active} title={`Mostrar só ${territory.name}`}>
+                      <span className={`chip-dot chip-${index % 2} on`} />{territory.name}
+                    </button>
+                  );
+                })}
               </div>
             </div>
+            {yearApplies ? (
+              <>
+                <div className="filter-divider" />
+                <label className="filter-field">
+                  <span className="filter-caption">ANO</span>
+                  <span className="select-wrap"><select value={selectedYear} onChange={(event) => setSelectedYear(Number(event.target.value))}>{availableYears.map((year) => <option key={year} value={year}>{year}</option>)}</select><ChevronDown size={14} /></span>
+                </label>
+              </>
+            ) : (
+              <>
+                <div className="filter-divider" />
+                <div className="filter-field"><span className="filter-caption">ANO</span><span className="filter-static">Séries completas</span></div>
+              </>
+            )}
+            <div className="filter-divider" />
+            {singleSource ? (
+              <div className="filter-field source-filter"><span className="filter-caption">FONTE</span><span className="filter-static">{singleSource.label}</span></div>
+            ) : (
+              <label className="filter-field source-filter">
+                <span className="filter-caption">FONTE</span>
+                <span className="select-wrap"><select value={selectedSource} onChange={(event) => setSelectedSource(event.target.value)}>{sourceChoices.map((source) => <option key={source.value} value={source.value}>{source.label}</option>)}</select><ChevronDown size={14} /></span>
+              </label>
+            )}
+            {filtersChanged && <button className="filter-reset" onClick={resetFilters}><X size={13} /> Limpar</button>}
           </section>
+          )}
 
           {selectedDimension === "overview" ? (
             <Overview
@@ -402,6 +460,12 @@ function App() {
               contextObservations={contextObservations}
               onNavigate={navigateTo}
             />
+          ) : selectedDimension === "comparativo" ? (
+            <Comparison observations={selectedObservations} territories={filteredTerritories} year={selectedYear} />
+          ) : selectedDimension === "mapa" ? (
+            <ThematicMap observations={selectedObservations} territories={filteredTerritories} year={selectedYear} />
+          ) : selectedDimension === "metodologia" ? (
+            <Methodology catalog={catalog} observations={data.observations} />
           ) : (
             <DimensionView
               dimensionId={selectedDimension}
@@ -412,6 +476,7 @@ function App() {
             />
           )}
 
+          {selectedDimension !== "metodologia" && (
           <section className="sources-section" id="sources">
             <div className="section-heading">
               <div><span className="section-kicker">TRANSPARÊNCIA</span><h2>Fontes & metodologia</h2></div>
@@ -424,6 +489,7 @@ function App() {
             </div>
             <div className="method-note"><Info size={15} /><span>Densidade demográfica = população residente ÷ área do bairro. Dados estaduais de energia são apresentados como contexto e não são atribuídos aos bairros.</span></div>
           </section>
+          )}
 
           <footer className="page-footer">
             <span>ObservaSalvador <span className="footer-separator">·</span> Projeto integrador AV3</span>
@@ -738,49 +804,23 @@ function DimensionView({ dimensionId, contextObservations, observations, chartDa
             {territories.map((territory) => {
               const observation = firstObservation(dimensionObservations, "population_resident", territory.id);
               const density = observation && territory.areaKm2 ? observation.value / territory.areaKm2 : null;
-              return <div className="detail-stat" key={territory.id}><span>{territory.name}</span><strong>{density ? `${formatNumber(density)} <small>hab/km²</small>` : "—"}</strong></div>;
+              return <div className="detail-stat" key={territory.id}><span>{territory.name}</span><strong>{density ? <>{formatNumber(density)} <small>hab/km²</small></> : "—"}</strong></div>;
             })}
           </article>
         </div>
       )}
 
+      {tableObservations.length > 0 && <DimensionCharts observations={tableObservations} territories={territories} />}
+
       {tableObservations.length > 0 ? (
-        <article className="panel observation-panel">
-          <div className="panel-heading">
-            <div>
-              <span className="section-kicker">DADOS IMPORTADOS</span>
-              <h2>Indicadores por território</h2>
-              <p>As notas registram variáveis e bases de cálculo para cada observação.</p>
-            </div>
-          </div>
-          <div className="observation-table-scroll">
-            <table className="observation-table">
-              <thead>
-                <tr>
-                  <th>Indicador</th>
-                  <th>Território</th>
-                  <th>Valor</th>
-                  <th>Fonte e base de cálculo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tableObservations.map((observation) => (
-                  <tr key={`${observation.indicatorKey}-${observation.territoryId}`}>
-                    <td>{observation.indicatorName}</td>
-                    <td>{observation.territoryName}</td>
-                    <td className="observation-value">
-                      {formatObservationValue(observation.value, observation.unit)}
-                    </td>
-                    <td>
-                      <strong>{observation.sourceName}</strong>
-                      <span>{observation.notes ?? "Sem nota metodológica registrada."}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </article>
+        <IndicatorTable
+          kicker="DADOS IMPORTADOS"
+          title="Indicadores por bairro"
+          rows={buildRows(tableObservations, territories)}
+          territories={territories}
+          showDifference
+          showNotes
+        />
       ) : dimensionObservations.length === 0 && contextObservations.length === 0 ? (
         <div className="panel integration-panel">
           <div className="integration-icon"><Database size={20} /></div>
