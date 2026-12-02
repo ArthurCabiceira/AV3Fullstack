@@ -575,3 +575,15 @@ body { line-height: 1.45; }
   .analysis-card-head h2 { font-size: 17px; }
   .analysis-index { grid-template-columns: 1fr; }
 }
+
+.sidebar { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #cfd8d3 transparent; }
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-thumb { border-radius: 6px; background: #cfd8d3; }
+.sidebar > * { flex-shrink: 0; }
+.sidebar-bottom { padding-top: 16px; }
+@media (max-height: 760px) {
+  .sidebar { padding-top: 18px; }
+  .brand { padding-bottom: 20px; }
+  .dimension-label { margin-top: 18px; }
+  .nav-item { padding-top: 8px; padding-bottom: 8px; }
+}
